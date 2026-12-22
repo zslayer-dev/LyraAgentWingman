@@ -104,7 +104,7 @@ UE 5.8, Lyra Starter Game, Windows C++ 빌드 환경이 필요합니다. 자연�
 5. `L_Convolution_Blockout` 맵을 열고 Standalone으로 PIE를 시작합니다.
 6. 콘솔에 `AgentWingman.Command 따라와`를 입력합니다. 여기까지는 LLM이 없어도 됩니다.
 7. Ollama 없이 녹화본으로 시험하려면 `AgentWingman.Provider Mock` 뒤 `AgentWingman.Command 안녕?`을 입력합니다.
-8. 자연어 명령은 `ollama pull qwen3.5:9b`로 모델을 받은 뒤 `AgentWingman.Command 거리가 가장 짧은 거점으로 가`처럼 입력합니다.
+8. 자연어 명령은 `ollama pull qwen3.5:9b`로 모델을 받은 뒤 입력합니다. 7번을 했다면 먼저 `AgentWingman.Provider Local`로 되돌리고, `AgentWingman.Command 거리가 가장 짧은 거점으로 가`처럼 입력합니다.
 
 `AgentWingman.Debug.ShowTargets`를 입력하면 거점 번호와 거리가 화면에 표시됩니다. 나머지 콘솔 명령은 [설계와 측정 기록](Docs/Design.md#7-콘솔-명령--cvar-및-자동화-테스트-24개)에 정리했습니다. 자동화 테스트는 Session Frontend에서 `AgentWingman`으로 찾아 실행하면 됩니다.
 
