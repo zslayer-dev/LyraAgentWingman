@@ -6,7 +6,7 @@
 
 ![명령을 받고 거점으로 이동하는 동료](Docs/media/demo.gif)
 
-PC에서 돌린 로컬 LLM(qwen3.5:9b)이 실제로 답한 장면입니다. 답이 오기까지 21초가 걸려서 그 구간만 8배속으로 돌렸습니다. 기다리는 동안 동료가 돌아다니는 건 Lyra 기본 AI의 움직임입니다.
+PC에서 돌린 로컬 LLM(qwen3.5:9b)이 실제로 답한 장면입니다. 답이 오기까지 21초가 걸려서 그 구간만 8배속으로 돌렸습니다. 명령 시점에 가장 가까웠던 `CP_1`(26m)을 골랐고, 기다리는 동안 동료가 돌아다니는 건 Lyra 기본 AI의 움직임입니다.
 
 **English:** A UE 5.8 GameFeature plugin that adds an AI teammate to Lyra. You give orders in plain language, an LLM turns them into a plan, and C++ checks the plan before running it. Only movement works so far.
 
@@ -54,7 +54,7 @@ LLM은 무엇을 할지 JSON으로 답하기만 하고, 실행은 C++가 합니�
 
 답이 늦게 오는 경우도 처리했습니다. LLM을 기다리는 사이 "따라와"로 동료를 먼저 움직였다면, 뒤늦게 도착한 예전 계획은 버립니다.
 
-Lyra 원본은 수정하지 않았습니다. 동료는 전용 Experience를 골랐을 때만 나옵니다.
+Lyra 원본은 수정하지 않았습니다. 동료는 전용 Experience를 골랐을 때만 나오며, 명령 검증과 이동 실행은 모두 `HasAuthority()` 경로에 두어 나중에 멀티플레이 RPC를 붙일 수 있게 했습니다.
 
 코드는 `Source/AgentWingmanRuntime/`에 있고, 아래 파일부터 보시면 됩니다.
 
@@ -65,7 +65,7 @@ Lyra 원본은 수정하지 않았습니다. 동료는 전용 Experience를 골�
 
 ## 만들면서 겪은 문제
 
-**봇이 전혀 움직이지 않았습니다.** 플러그인이 동작하지 않는 Lyra 기본 Experience에서도 마찬가지였습니다. 5.8 에디터가 맵에 저장된 내비메시를 버리는데 게임 중에는 다시 만들 수 없게 되어 있는 것이 원인이었습니다. 맵을 다시 저장하면 Lyra 원본이 바뀌기 때문에, Experience가 로드된 뒤 플러그인에서 내비메시를 다시 만들도록 했습니다.
+**봇이 전혀 움직이지 않았습니다.** 플러그인이 동작하지 않는 Lyra 기본 Experience에서도 마찬가지였습니다. 5.8 에디터가 맵에 저장된 내비메시를 버리는데, 게임 월드는 `Static`이라 재빌드가 막혀 있고 옥트리도 비어 있었습니다. 맵을 다시 저장하면 Lyra 원본이 바뀌기 때문에, Experience가 로드된 뒤 플러그인에서 내비메시를 재등록해 옥트리를 확보한 다음 다시 빌드하도록 했습니다.
 
 **LLM 응답이 게임 중에 훨씬 느렸습니다.** 모델을 바꿔 봐도 2초 아래로는 내려가지 않았습니다. 그래서 명령을 받으면 먼저 "라져!"라고 답하고, 자주 쓰는 짧은 명령은 LLM 없이 처리하도록 바꿨습니다.
 
@@ -77,7 +77,7 @@ Lyra 원본은 수정하지 않았습니다. 동료는 전용 Experience를 골�
 
 ## 테스트와 측정
 
-자동화 테스트 24개를 모두 통과했습니다(2026-12-22). 응답 시간은 Intel Arc A770에서 쟀습니다.
+응답 파싱, 대상 검증, 녹화·재생, 규칙·추월 판정까지 자동화 테스트 24개를 모두 통과했습니다(2026-12-22). 응답 시간은 Intel Arc A770에서 쟀습니다.
 
 | 상황 | 걸린 시간 | 비고 |
 | --- | --- | --- |
@@ -103,7 +103,8 @@ UE 5.8, Lyra Starter Game, Windows C++ 빌드 환경이 필요합니다. 자연�
 4. Editor Preferences의 Lyra Developer Settings에서 Experience Override를 `B_AgentWingman_ControlPoints`로 지정합니다. 같은 화면에서 봇 수를 0으로 덮어쓰면 확인하기 편합니다.
 5. `L_Convolution_Blockout` 맵을 열고 Standalone으로 PIE를 시작합니다.
 6. 콘솔에 `AgentWingman.Command 따라와`를 입력합니다. 여기까지는 LLM이 없어도 됩니다.
-7. 자연어 명령은 `ollama pull qwen3.5:9b`로 모델을 받은 뒤 `AgentWingman.Command 거리가 가장 짧은 거점으로 가`처럼 입력합니다.
+7. Ollama 없이 녹화본으로 시험하려면 `AgentWingman.Provider Mock` 뒤 `AgentWingman.Command 안녕?`을 입력합니다.
+8. 자연어 명령은 `ollama pull qwen3.5:9b`로 모델을 받은 뒤 `AgentWingman.Command 거리가 가장 짧은 거점으로 가`처럼 입력합니다.
 
 `AgentWingman.Debug.ShowTargets`를 입력하면 거점 번호와 거리가 화면에 표시됩니다. 나머지 콘솔 명령은 [설계와 측정 기록](Docs/Design.md#7-콘솔-명령--cvar-및-자동화-테스트-24개)에 정리했습니다. 자동화 테스트는 Session Frontend에서 `AgentWingman`으로 찾아 실행하면 됩니다.
 
@@ -117,4 +118,4 @@ UE 5.8, Lyra Starter Game, Windows C++ 빌드 환경이 필요합니다. 자연�
 
 코드와 문서의 모든 권리는 저에게 있습니다. 포트폴리오로 공개한 저장소입니다. 언리얼 엔진과 Lyra 파일은 들어 있지 않으며, 각각 [Unreal Engine EULA](https://www.unrealengine.com/eula/unreal)와 [Fab 스탠다드 라이선스](https://www.fab.com/eula)를 따릅니다. Epic Games와는 관계없는 개인 프로젝트입니다.
 
-Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+Unreal® and Unreal Engine® are trademarks or registered trademarks of Epic Games, Inc. in the United States of America and elsewhere.
