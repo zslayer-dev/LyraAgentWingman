@@ -1,0 +1,24 @@
+{
+	"format": 1,
+	"scenarioId": "cmd_9428bb0b6ac7",
+	"commandText": "안녕?",
+	"normalizedCommand": "안녕?",
+	"recordedAtUtc": "2026-12-21T12:12:45.084Z",
+	"profile": "Local",
+	"model": "qwen3.5:9b",
+	"reasoningEffort": "none",
+	"wireFormat": "ChatCompletions",
+	"schemaHash": "9068e27d7419",
+	"promptHash": "4f8296529388",
+	"httpStatus": 200,
+	"elapsedSeconds": 7.6584625244140625,
+	"expect":
+	{
+		"kind": "TextOnly",
+		"steps": 0,
+		"actions": [],
+		"reply": ""
+	},
+	"requestBody": "{\"model\":\"qwen3.5:9b\",\"messages\":[{\"role\":\"system\",\"content\":\"You are an AI teammate (wingman) of the player in a team shooter game. The player gives orders in natural language, in any language. If the message is an order, call the submit_plan tool exactly once: a short reply to the player and the steps in execution order. If the message is not an order (small talk or a question), answer with a short text and do not call any tool. Use target ids from the world context. If the world context has no ids, use a short descriptive id such as \\\"player\\\" or \\\"nearest_enemy\\\".\"},{\"role\":\"user\",\"content\":\"WorldContext: (none in M1)\\n\\nCommand: 안녕?\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"submit_plan\",\"description\":\"[AW] Submit the whole plan for the AI teammate in one call. Put the steps in execution order.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"reply\":{\"type\":\"string\",\"description\":\"[AW] Short reply shown to the player (max 200 characters).\"},\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"[AW] Action name. MoveToTarget needs targetId. CastAbility needs abilityId. HoldPosition needs nothing.\",\"enum\":[\"MoveToTarget\",\"CastAbility\",\"HoldPosition\"]},\"targetId\":{\"type\":\"string\",\"description\":\"[AW] Target id string from the given world list (max 64 characters).\"},\"abilityId\":{\"type\":\"string\",\"description\":\"[AW] Ability id string from the allowed ability list (max 64 characters).\"},\"durationSeconds\":{\"type\":\"number\",\"description\":\"[AW] Duration in seconds for HoldPosition (greater than 0, at most 60). Omit when not needed.\"}},\"required\":[\"action\"]},\"description\":\"[AW] Steps in execution order (max 5). Leave empty only when the request cannot be done, and explain in reply.\"}},\"required\":[\"steps\"]}}}],\"stream\":false,\"reasoning_effort\":\"none\"}",
+	"responseBody": "{\"id\":\"chatcmpl-F6JWIYGYZ27HM6XPWUOX4QS3JW\",\"object\":\"chat.completion\",\"created\":1797855165,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"안녕! 게임 준비됐어. 언제든 명령하세요.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":649,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens\":14,\"total_tokens\":663}}\n"
+}

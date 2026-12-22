@@ -1,0 +1,8 @@
+Binaries/
+Intermediate/
+Saved/
+*.sln
+.vs/
+
+# Lyra 경험을 복제한 에셋이라 올리지 않는다. README의 설치 순서대로 직접 만든다.
+Content/Experiences/B_AgentWingman_ControlPoints.uasset
