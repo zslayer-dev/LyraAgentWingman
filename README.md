@@ -8,8 +8,6 @@
 
 PC에서 돌린 로컬 LLM(qwen3.5:9b)이 실제로 답한 장면입니다. 답이 오기까지 21초가 걸려서 그 구간만 8배속으로 돌렸습니다. 명령 시점에 가장 가까웠던 `CP_1`(26m)을 골랐고, 기다리는 동안 동료가 돌아다니는 건 Lyra 기본 AI의 움직임입니다.
 
-**English:** A UE 5.8 GameFeature plugin that adds an AI teammate to Lyra. You give orders in plain language, an LLM turns them into a plan, and C++ checks the plan before running it. Only movement works so far.
-
 [설계와 측정 기록](Docs/Design.md) · [상세 계획](Docs/Roadmap.md) · [변경 이력](CHANGELOG.md) · [설치](#설치)
 
 ## 지금 되는 것
