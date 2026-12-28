@@ -8,9 +8,11 @@
 #include "AIAgentReplayProvider.h"
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -56,6 +58,17 @@ bool FAIAgentReplayScenarioIdTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("fixed id (ascii)"), MakeScenarioId(TEXT("follow me")), FString(TEXT("cmd_48a771838039")));
 	TestEqual(TEXT("fixed id (korean utf-8)"), MakeScenarioId(TEXT("\uB098\uB97C \uB530\uB77C\uC640")), FString(TEXT("cmd_800979eedadf")));
 
+	// 잡담은 지시와 도구가 달라 같은 문장이라도 다른 녹화를 쓴다.
+	TestEqual(TEXT("chat id"), MakeScenarioId(TEXT("follow me"), true), FString(TEXT("chat_48a771838039")));
+	// 앞에 나눈 말이 다르면 다른 녹화다. 명령은 앞의 말을 보지 않는다.
+	const TArray<FAIAgentChatTurn> History = { { TEXT("Where are you from?"), TEXT("The coast.") } };
+	const TArray<FAIAgentChatTurn> Other = { { TEXT("Where are you from?"), TEXT("The hills.") } };
+	TestEqual(TEXT("same history, same id"), MakeScenarioId(TEXT("why?"), true, History), MakeScenarioId(TEXT(" WHY? "), true, History));
+	TestNotEqual(TEXT("history changes the id"), MakeScenarioId(TEXT("why?"), true, History), MakeScenarioId(TEXT("why?"), true));
+	TestNotEqual(TEXT("another history, another id"), MakeScenarioId(TEXT("why?"), true, History), MakeScenarioId(TEXT("why?"), true, Other));
+	TestEqual(TEXT("commands ignore history"), MakeScenarioId(TEXT("why?"), false, History), MakeScenarioId(TEXT("why?")));
+	TestEqual(TEXT("chat has no tool"), GetSchemaHash(true), FString(TEXT("none")));
+	TestNotEqual(TEXT("chat prompt hash"), GetPromptHash(true), GetPromptHash());
 	TestEqual(TEXT("schema hash length"), GetSchemaHash().Len(), 12);
 	return true;
 }
@@ -142,7 +155,7 @@ bool FAIAgentReplayRoundTripTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-// 고정 자료: 플러그인 Tests/Recordings/*.json(실제 로컬 모델 녹화)을 다시 해석해 녹화 당시 결과와 같은지 본다.
+// 고정 자료: 플러그인 Tests/Recordings의 녹화(실제 모델 응답, 하위 폴더는 공급자별 묶음)를 다시 해석해 녹화 당시 결과와 같은지 본다.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAIAgentReplayFixturesTest, "AgentWingman.Replay.Fixtures",
 	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
@@ -157,16 +170,17 @@ bool FAIAgentReplayFixturesTest::RunTest(const FString& Parameters)
 	}
 
 	TArray<FString> Files;
-	IFileManager::Get().FindFiles(Files, *Dir, TEXT("json"));
+	IFileManager::Get().FindFilesRecursive(Files, *Dir, TEXT("*.json"), true, false);
 	Files.Sort();
 	if (!TestTrue(FString::Printf(TEXT("fixtures exist in %s"), *Dir), Files.Num() > 0))
 	{
 		return false;
 	}
 
-	for (const FString& File : Files)
+	for (const FString& Path : Files)
 	{
-		const FString Path = Dir / File;
+		FString File = Path;
+		FPaths::MakePathRelativeTo(File, *(Dir / TEXT("")));
 		FString Json;
 		if (!TestTrue(FString::Printf(TEXT("%s read"), *File), FFileHelper::LoadFileToString(Json, *Path)))
 		{
@@ -182,6 +196,13 @@ bool FAIAgentReplayFixturesTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(FString::Printf(TEXT("%s file name is scenario id"), *File), FPaths::GetBaseFilename(File), Recording.ScenarioId);
 		TestEqual(FString::Printf(TEXT("%s id follows rule"), *File), MakeScenarioId(Recording.CommandText), Recording.ScenarioId);
+		const FString SetName = FPaths::GetPath(File);
+		if (!SetName.IsEmpty())
+		{
+			// 묶음은 재생할 수 있는 이름이어야 하고, 화면에 나오는 출처(profile)와 같아야 한다.
+			TestTrue(FString::Printf(TEXT("%s set name is valid"), *File), IsValidReplaySet(SetName));
+			TestEqual(FString::Printf(TEXT("%s profile is the set"), *File), Recording.Profile, SetName);
+		}
 
 		FAIAgentProviderResult Result;
 		if (!TestTrue(FString::Printf(TEXT("%s build result (%s)"), *File, *Error), BuildResultFromRecording(Recording, 1, Result, Error)))
@@ -203,6 +224,19 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAIAgentReplayNoRecordingTest, "AgentWingman.Re
 bool FAIAgentReplayNoRecordingTest::RunTest(const FString& Parameters)
 {
 	using namespace AgentWingman::Recording;
+
+	// 에디터에서 녹화 묶음을 골라 둔 채로 돌려도 기본 폴더 기준으로 확인한다.
+	IConsoleVariable* Set = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.Set"));
+	if (!TestNotNull(TEXT("Set exists"), Set))
+	{
+		return false;
+	}
+	const FString OldSet = Set->GetString();
+	Set->SetWithCurrentPriority(TEXT(""));
+	ON_SCOPE_EXIT
+	{
+		Set->SetWithCurrentPriority(*OldSet);
+	};
 
 	const TSharedRef<FAIAgentReplayProvider> Provider = MakeShared<FAIAgentReplayProvider>();
 
@@ -231,12 +265,27 @@ bool FAIAgentReplayNoRecordingTest::RunTest(const FString& Parameters)
 	{
 		Request.CommandText = Recording.CommandText;
 		// M2.2에서 시스템 지시가 바뀌어 M1 고정 자료는 PromptHash 경고를 낸다(고정 자료는 유지, M2 결정).
+		// M3.8에서 행동을 더해 스키마도 바뀌었다.
+		if (Recording.SchemaHash != GetSchemaHash())
+		{
+			AddExpectedMessagePlain(TEXT("SchemaHash mismatch"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+		}
 		if (Recording.PromptHash != GetPromptHash())
 		{
 			AddExpectedMessagePlain(TEXT("PromptHash mismatch"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 		}
-		TestTrue(TEXT("started with fixture"), Provider->StartRequest(2, Request,
-			FAIAgentProviderCompleteDelegate::CreateLambda([&bCompleted](const FAIAgentProviderResult&) { bCompleted = true; }), Failure));
+		// Saved에 같은 문장의 새 녹화가 있으면(측정 뒤) 고정 자료 대신 그것을 읽는다.
+		IConsoleVariable* PluginOnly = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.PluginOnly"));
+		if (!TestNotNull(TEXT("PluginOnly exists"), PluginOnly))
+		{
+			return false;
+		}
+		const FString OldPluginOnly = PluginOnly->GetString();
+		PluginOnly->SetWithCurrentPriority(TEXT("1"));
+		const bool bFixtureStarted = Provider->StartRequest(2, Request,
+			FAIAgentProviderCompleteDelegate::CreateLambda([&bCompleted](const FAIAgentProviderResult&) { bCompleted = true; }), Failure);
+		PluginOnly->SetWithCurrentPriority(*OldPluginOnly);
+		TestTrue(TEXT("started with fixture"), bFixtureStarted);
 		TestEqual(TEXT("one pending"), Provider->GetPendingCount(), 1);
 		Provider->CancelAll();
 		TestEqual(TEXT("none pending after cancel"), Provider->GetPendingCount(), 0);
@@ -247,6 +296,65 @@ bool FAIAgentReplayNoRecordingTest::RunTest(const FString& Parameters)
 	}
 
 	TestFalse(TEXT("completion not called"), bCompleted);
+	return true;
+}
+
+// 녹화 묶음(M3.9): 고른 폴더에서만 찾고, 없거나 이름이 잘못되면 기본 폴더로 넘어가지 않는다.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAIAgentReplaySetTest, "AgentWingman.Replay.Set",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FAIAgentReplaySetTest::RunTest(const FString& Parameters)
+{
+	using namespace AgentWingman::Recording;
+
+	IConsoleVariable* Set = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.Set"));
+	IConsoleVariable* PluginOnly = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.PluginOnly"));
+	if (!TestNotNull(TEXT("Set exists"), Set) || !TestNotNull(TEXT("PluginOnly exists"), PluginOnly))
+	{
+		return false;
+	}
+	const FString OldSet = Set->GetString();
+	const FString OldPluginOnly = PluginOnly->GetString();
+	TestTrue(TEXT("default is empty"), Set->GetDefaultValue().IsEmpty());
+
+	// 기본 폴더의 고정 자료에 있는 문장. 묶음에서 못 찾을 때 이것으로 넘어가면 안 된다.
+	const FString BaseId = MakeScenarioId(TEXT("안녕?"));
+	const FString SetName = TEXT("aw_test-set_1");
+	const FString SetDir = GetSavedRecordingDir() / SetName;
+	FString Path;
+	FString Source;
+
+	PluginOnly->SetWithCurrentPriority(TEXT("1"));
+	Set->SetWithCurrentPriority(TEXT(""));
+	TestTrue(TEXT("base fixture found without a set"), FindRecordingFile(BaseId, Path, Source));
+	TestEqual(TEXT("source without a set"), Source, FString(TEXT("Plugin")));
+	Set->SetWithCurrentPriority(*SetName);
+	TestFalse(TEXT("missing set does not fall back"), FindRecordingFile(BaseId, Path, Source));
+
+	FAIAgentProviderRequest Request;
+	Request.CommandText = TEXT("안녕?");
+	FAIAgentProviderResult Failure;
+	TestFalse(TEXT("provider does not start"), MakeShared<FAIAgentReplayProvider>()->StartRequest(1, Request, FAIAgentProviderCompleteDelegate(), Failure));
+	TestTrue(TEXT("reason NoRecording"), Failure.Failure == EAIAgentRequestFailure::NoRecording);
+	TestEqual(TEXT("detail names the set"), Failure.FailureDetail, BaseId + TEXT(" Set=") + SetName);
+
+	TestTrue(TEXT("write set recording"), FFileHelper::SaveStringToFile(TEXT("{}"), *(SetDir / BaseId + TEXT(".json"))));
+	TestFalse(TEXT("PluginOnly also skips Saved sets"), FindRecordingFile(BaseId, Path, Source));
+	PluginOnly->SetWithCurrentPriority(TEXT("0"));
+	TestTrue(TEXT("set in Saved found"), FindRecordingFile(BaseId, Path, Source));
+	TestEqual(TEXT("source names the set"), Source, TEXT("Saved/") + SetName);
+	TestTrue(TEXT("path is in the set"), FPaths::IsSamePath(FPaths::GetPath(Path), SetDir));
+
+	// 폴더 밖을 가리키는 이름. 마지막 것은 실제로 있는 파일에 닿는다.
+	for (const TCHAR* Bad : { TEXT("../Recordings"), TEXT(".."), TEXT("a/b"), TEXT("a\\b"), TEXT("C:"), TEXT("a b"), TEXT("묶음"), TEXT("../Recordings/aw_test-set_1") })
+	{
+		Set->SetWithCurrentPriority(Bad);
+		TestFalse(FString::Printf(TEXT("invalid set name '%s'"), Bad), FindRecordingFile(BaseId, Path, Source));
+	}
+
+	Set->SetWithCurrentPriority(*OldSet);
+	PluginOnly->SetWithCurrentPriority(*OldPluginOnly);
+	IFileManager::Get().DeleteDirectory(*SetDir, false, true);
 	return true;
 }
 
@@ -338,6 +446,19 @@ bool FAIAgentReplayCompleteTest::RunTest(const FString& Parameters)
 {
 	using namespace AgentWingman::Recording;
 
+	// 에디터에서 녹화 묶음을 골라 둔 채로 돌려도 기본 폴더 기준으로 확인한다.
+	IConsoleVariable* Set = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.Set"));
+	if (!TestNotNull(TEXT("Set exists"), Set))
+	{
+		return false;
+	}
+	const FString OldSet = Set->GetString();
+	Set->SetWithCurrentPriority(TEXT(""));
+	ON_SCOPE_EXIT
+	{
+		Set->SetWithCurrentPriority(*OldSet);
+	};
+
 	const FString Dir = GetPluginRecordingDir();
 	TArray<FString> Files;
 	if (!Dir.IsEmpty())
@@ -365,13 +486,26 @@ bool FAIAgentReplayCompleteTest::RunTest(const FString& Parameters)
 	const TSharedRef<FAIAgentReplayProvider> Provider = MakeShared<FAIAgentReplayProvider>();
 	FAIAgentProviderRequest Request;
 	Request.CommandText = Recording->CommandText;
+	if (Recording->SchemaHash != GetSchemaHash())
+	{
+		AddExpectedMessagePlain(TEXT("SchemaHash mismatch"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	}
 	if (Recording->PromptHash != GetPromptHash())
 	{
 		AddExpectedMessagePlain(TEXT("PromptHash mismatch"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 	}
+	// 같은 문장을 다시 녹화한 Saved 파일이 비교 대상(고정 자료)을 가리지 않게 한다. 파일은 시작할 때 읽으므로 바로 되돌린다.
+	IConsoleVariable* PluginOnly = IConsoleManager::Get().FindConsoleVariable(TEXT("AgentWingman.Replay.PluginOnly"));
+	if (!TestNotNull(TEXT("PluginOnly exists"), PluginOnly))
+	{
+		return false;
+	}
+	const FString OldPluginOnly = PluginOnly->GetString();
+	PluginOnly->SetWithCurrentPriority(TEXT("1"));
 	FAIAgentProviderResult Failure;
 	const bool bStarted = Provider->StartRequest(1, Request, FAIAgentProviderCompleteDelegate::CreateLambda(
 		[State](const FAIAgentProviderResult& Result) { State->bDone = true; State->Result = Result; }), Failure);
+	PluginOnly->SetWithCurrentPriority(*OldPluginOnly);
 	if (!TestTrue(TEXT("started"), bStarted))
 	{
 		return false;

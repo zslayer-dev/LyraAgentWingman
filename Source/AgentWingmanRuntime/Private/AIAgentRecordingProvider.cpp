@@ -25,12 +25,12 @@ bool FAIAgentRecordingProvider::StartRequest(int32 RequestId, const FAIAgentProv
 {
 	// 값만 잡는다: 기록기가 먼저 사라져도 람다는 안전하다. 바깥 OnComplete는 서브시스템의 약참조 델리게이트.
 	FAIAgentProviderCompleteDelegate Wrapped = FAIAgentProviderCompleteDelegate::CreateLambda(
-		[OnComplete, CommandText = Request.CommandText, ContextHash = Request.ContextHash, ProfileName = ProfileName, WireFormat = WireFormat](const FAIAgentProviderResult& Result)
+		[OnComplete, CommandText = Request.CommandText, ContextHash = Request.ContextHash, bChat = Request.bChat, ChatHistory = Request.ChatHistory, ProfileName = ProfileName, WireFormat = WireFormat](const FAIAgentProviderResult& Result)
 		{
 			if (Result.HttpStatus > 0 && !Result.ResponseBody.IsEmpty())
 			{
 				const AgentWingman::Recording::FRecording Recording =
-					AgentWingman::Recording::MakeRecording(CommandText, ProfileName, WireFormat, Result, ContextHash);
+					AgentWingman::Recording::MakeRecording(CommandText, ProfileName, WireFormat, Result, ContextHash, bChat, ChatHistory);
 				// 헤더·키 흔적 검사는 SaveRecording 안에서 한다.
 				FString Path;
 				FString Error;

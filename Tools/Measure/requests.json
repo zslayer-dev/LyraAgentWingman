@@ -1,0 +1,291 @@
+{
+ "format": 1,
+ "note": "게임(AgentWingman)이 만든 요청과 정답. 2026-12-27 재기 전에 고정했다. 정답은 accepted 중 하나와 같으면 맞다.",
+ "promptHash": "ce41759fbb30",
+ "schemaHash": "fb52efa24030",
+ "contextHash": "5813ea0f6607",
+ "systemPrompt": "You are an AI teammate (wingman) of the player in a team shooter game. The player gives orders in natural language, in any language. If the message is an order, call the submit_plan tool exactly once: a short reply to the player and the steps in execution order. If the message is not an order (small talk or a question), answer with a short text and do not call any tool. The world context is JSON listing entities with id, kind and distanceM (meters from you). For targetId, use only ids that appear in the world context, exactly as written (for example P1 is the player who gave the order). 'me', 'here' and 'my position' mean P1. W1 is yourself: never use it as a target. An order to come, come back, return or go somewhere needs a MoveToTarget step; it moves there once. An order to keep following, stay with or accompany the player ('follow me', '따라다녀') is one FollowTarget step with targetId P1. Coming back to the player ('come back to me', '나한테 돌아와', '이리 와') is MoveToTarget with targetId P1, never FollowTarget, also as the last step. FollowTarget lasts until the next order, so it must be the last step. Entity kinds are Player, Wingman, ControlPoint and Enemy. Enemies are numbered from the nearest, so E1 is the nearest enemy and 'the enemy' means E1. The only abilityId is Grenade. To throw a grenade, use CastAbility with abilityId Grenade and the targetId to throw it at; targetId is always needed. Keep the steps in the order the player gave them. HoldPosition as the last step has no durationSeconds and lasts until the next order: {\"action\":\"HoldPosition\"}. Add durationSeconds only when the player says a length of time, or when another step comes after the hold (then it is required). Never make up a length of time. Never put two HoldPosition steps in a row. Write the reply and any text answer in the language of the command: answer a Korean command in Korean. Never invent ids. If the order needs a target that is not in the world context, answer with a short text instead of calling the tool.",
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "submit_plan",
+    "description": "[AW] Submit the whole plan for the AI teammate in one call. Put the steps in execution order.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "reply": {
+       "type": "string",
+       "description": "[AW] Short reply shown to the player (max 200 characters)."
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "action": {
+          "type": "string",
+          "description": "[AW] Action name. MoveToTarget needs targetId. CastAbility needs abilityId. HoldPosition needs nothing. FollowTarget needs targetId P1, must be the last step and takes no durationSeconds.",
+          "enum": [
+           "MoveToTarget",
+           "CastAbility",
+           "HoldPosition",
+           "FollowTarget"
+          ]
+         },
+         "targetId": {
+          "type": "string",
+          "description": "[AW] Target id string from the given world list (max 64 characters)."
+         },
+         "abilityId": {
+          "type": "string",
+          "description": "[AW] Ability id string from the allowed ability list (max 64 characters)."
+         },
+         "durationSeconds": {
+          "type": "number",
+          "description": "[AW] Only for HoldPosition: seconds (greater than 0, at most 60). Leave it out when HoldPosition is the last step and the player gave no time: the hold then lasts until the next order."
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "description": "[AW] Steps in execution order (max 5). Leave empty only when the request cannot be done, and explain in reply."
+      }
+     },
+     "required": [
+      "steps"
+     ]
+    }
+   }
+  }
+ ],
+ "commands": [
+  {
+   "command": "적한테 수류탄 던지고 1번 거점으로 가서 지켜",
+   "count": 5,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":15.1},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":43.3},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":55.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":20.1},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 적한테 수류탄 던지고 1번 거점으로 가서 지켜",
+   "accepted": [
+    [
+     {
+      "action": "CastAbility",
+      "targetId": "E1",
+      "abilityId": "Grenade"
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_1"
+     },
+     {
+      "action": "HoldPosition"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "1번 거점으로 가서 적한테 수류탄 던지고 나한테 돌아와",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":21.4},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":49.9},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":41.8},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":22.9},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":13.9}]}\n\nCommand: 1번 거점으로 가서 적한테 수류탄 던지고 나한테 돌아와",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_1"
+     },
+     {
+      "action": "CastAbility",
+      "targetId": "E1",
+      "abilityId": "Grenade"
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "throw a grenade at the enemy, then go to point 2 and hold it",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":17.0},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":54.2},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":37.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":26.1},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":13.7}]}\n\nCommand: throw a grenade at the enemy, then go to point 2 and hold it",
+   "accepted": [
+    [
+     {
+      "action": "CastAbility",
+      "targetId": "E1",
+      "abilityId": "Grenade"
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_2"
+     },
+     {
+      "action": "HoldPosition"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "2번 거점으로 가서 거기를 지켜",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":17.0},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":53.1},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":37.5},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":26.1},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":14.1}]}\n\nCommand: 2번 거점으로 가서 거기를 지켜",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_2"
+     },
+     {
+      "action": "HoldPosition"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "1번 거점에 갔다가 나한테 돌아와",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":21.4},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":49.9},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":41.8},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":22.9},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":13.9}]}\n\nCommand: 1번 거점에 갔다가 나한테 돌아와",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_1"
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "여기서 10초만 기다렸다가 3번 거점으로 가",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":22.9},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":54.7},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":43.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":20.2},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 여기서 10초만 기다렸다가 3번 거점으로 가",
+   "accepted": [
+    [
+     {
+      "action": "HoldPosition",
+      "durationSeconds": 10
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_3"
+     }
+    ],
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     },
+     {
+      "action": "HoldPosition",
+      "durationSeconds": 10
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_3"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "go to point 3, hold it for 10 seconds, then come back to me",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":22.9},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":54.7},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":43.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":20.2},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: go to point 3, hold it for 10 seconds, then come back to me",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_3"
+     },
+     {
+      "action": "HoldPosition",
+      "durationSeconds": 10
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "제일 가까운 거점으로 가",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":22.9},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":54.7},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":43.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":20.2},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 제일 가까운 거점으로 가",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_3"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "나를 따라다녀",
+   "count": 5,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":11.7},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":41.2},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":52.4},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":22.6},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":13.8}]}\n\nCommand: 나를 따라다녀",
+   "accepted": [
+    [
+     {
+      "action": "FollowTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "이쪽으로 좀 와 줘",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":15.1},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":43.3},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":55.3},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":20.1},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 이쪽으로 좀 와 줘",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  },
+  {
+   "command": "1번 거점으로 가서 20초 동안 지켜",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":18.1},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":20.3},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":54.8},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":43.2},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 1번 거점으로 가서 20초 동안 지켜",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_1"
+     },
+     {
+      "action": "HoldPosition",
+      "durationSeconds": 20
+     }
+    ]
+   ]
+  },
+  {
+   "command": "1번 거점에서 10초 지키고 나한테 돌아와",
+   "count": 2,
+   "user": "WorldContext: {\"entities\":[{\"id\":\"P1\",\"kind\":\"Player\",\"distanceM\":18.1},{\"id\":\"W1\",\"kind\":\"Wingman\",\"distanceM\":0.0},{\"id\":\"CP_1\",\"kind\":\"ControlPoint\",\"distanceM\":20.3},{\"id\":\"CP_2\",\"kind\":\"ControlPoint\",\"distanceM\":54.8},{\"id\":\"CP_3\",\"kind\":\"ControlPoint\",\"distanceM\":43.2},{\"id\":\"E1\",\"kind\":\"Enemy\",\"distanceM\":17.0}]}\n\nCommand: 1번 거점에서 10초 지키고 나한테 돌아와",
+   "accepted": [
+    [
+     {
+      "action": "MoveToTarget",
+      "targetId": "CP_1"
+     },
+     {
+      "action": "HoldPosition",
+      "durationSeconds": 10
+     },
+     {
+      "action": "MoveToTarget",
+      "targetId": "P1"
+     }
+    ]
+   ]
+  }
+ ]
+}

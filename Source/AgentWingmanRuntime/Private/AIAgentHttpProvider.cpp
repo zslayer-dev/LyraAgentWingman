@@ -84,6 +84,11 @@ bool FAIAgentHttpProvider::IsLocalHostUrl(const FString& Url)
 {
 	// FPlatformHttp::GetUrlDomain은 첫 ':'에서 자르므로 "[::1]:11434"를 "["로 돌려준다(GenericPlatformHttp.cpp:505~512).
 	// 그래서 호스트 부분을 직접 자른다: "://" 뒤 ~ 첫 '/'·'?'·'#' 앞, 대괄호 IPv6면 ']'까지, 아니면 ":포트" 앞까지.
+	// 사용자 정보(@)나 역슬래시가 있으면 호스트를 다르게 읽을 수 있다(http://127.0.0.1:80@다른곳/). 쓸 일이 없으므로 원격으로 본다.
+	if (Url.Contains(TEXT("@")) || Url.Contains(TEXT("\\")))
+	{
+		return false;
+	}
 	FString HostAndPort = Url;
 	const int32 SchemeEnd = HostAndPort.Find(TEXT("://"));
 	if (SchemeEnd != INDEX_NONE)

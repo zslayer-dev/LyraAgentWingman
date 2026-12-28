@@ -14,7 +14,7 @@
 static TAutoConsoleVariable<bool> CVarAgentWingmanMetrics(
 	TEXT("AgentWingman.Metrics"),
 	true,
-	TEXT("1이면 요청과 이동 결과마다 Saved/AgentWingman/Metrics/metrics_<날짜>.jsonl에 한 줄을 붙인다."));
+	TEXT("1이면 요청·이동·큐 단계·음성 입력·음성 대답 결과마다 Saved/AgentWingman/Metrics/metrics_<날짜>.jsonl에 한 줄을 붙인다."));
 
 namespace AgentWingman::Metrics
 {
@@ -60,11 +60,12 @@ namespace AgentWingman::Metrics
 
 	void SetProvider(FEntry& Entry, const FString& Label, const FString& ProfileModel, const FString& ProfileReasoningEffort)
 	{
-		const bool bRule = Label == RuleProviderName;
+		// 공급자를 부르지 않는 경로.
+		const bool bLocal = Label == RuleProviderName || Label == DebugProviderName;
 		Entry.Provider = Label;
-		Entry.Profile = (bRule || Label == MockProviderName) ? FString() : Label;
-		Entry.FallbackModel = bRule ? FString() : ProfileModel;
-		Entry.FallbackReasoningEffort = bRule ? FString() : ProfileReasoningEffort;
+		Entry.Profile = (bLocal || Label == MockProviderName) ? FString() : Label;
+		Entry.FallbackModel = bLocal ? FString() : ProfileModel;
+		Entry.FallbackReasoningEffort = bLocal ? FString() : ProfileReasoningEffort;
 	}
 
 	FString MakeLine(const FEntry& Entry, const FAIAgentProviderResult& Result)
@@ -113,6 +114,60 @@ namespace AgentWingman::Metrics
 		return AgentWingman::PlanSchema::JsonObjectToCondensedString(Line);
 	}
 
+	FString MakeStepLine(const FStepEntry& Entry)
+	{
+		const TSharedRef<FJsonObject> Line = MakeShared<FJsonObject>();
+		Line->SetStringField(TEXT("tsUtc"), FDateTime::UtcNow().ToIso8601());
+		Line->SetStringField(TEXT("event"), TEXT("step"));
+		Line->SetNumberField(TEXT("requestId"), Entry.RequestId);
+		Line->SetNumberField(TEXT("step"), Entry.StepNumber);
+		Line->SetStringField(TEXT("action"), Entry.Action);
+		Line->SetNumberField(TEXT("stepStartMs"), Entry.StepStartMs);
+		Line->SetNumberField(TEXT("stepEndMs"), Entry.StepEndMs);
+		Line->SetStringField(TEXT("result"), Entry.Result);
+		return AgentWingman::PlanSchema::JsonObjectToCondensedString(Line);
+	}
+
+	FString MakeVoiceLine(const FVoiceEntry& Entry)
+	{
+		const TSharedRef<FJsonObject> Line = MakeShared<FJsonObject>();
+		Line->SetStringField(TEXT("tsUtc"), FDateTime::UtcNow().ToIso8601());
+		Line->SetStringField(TEXT("event"), TEXT("voice"));
+		Line->SetNumberField(TEXT("voiceId"), Entry.VoiceId);
+		Line->SetNumberField(TEXT("requestId"), Entry.RequestId);
+		Line->SetNumberField(TEXT("openMs"), Entry.OpenMs);
+		Line->SetNumberField(TEXT("firstAudioMs"), Entry.FirstAudioMs);
+		Line->SetNumberField(TEXT("recordMs"), Entry.RecordMs);
+		Line->SetNumberField(TEXT("convertMs"), Entry.ConvertMs);
+		Line->SetNumberField(TEXT("httpMs"), Entry.HttpMs);
+		Line->SetNumberField(TEXT("textMs"), Entry.TextMs);
+		Line->SetNumberField(TEXT("commandMs"), Entry.CommandMs);
+		Line->SetStringField(TEXT("result"), Entry.Result);
+		Line->SetNumberField(TEXT("spanMs"), Entry.SpanMs);
+		Line->SetStringField(TEXT("firstText"), Entry.FirstText);
+		Line->SetStringField(TEXT("rawText"), Entry.RawText);
+		Line->SetStringField(TEXT("text"), Entry.Text);
+		return AgentWingman::PlanSchema::JsonObjectToCondensedString(Line);
+	}
+
+	FString MakeSpeechLine(const FSpeechEntry& Entry)
+	{
+		const TSharedRef<FJsonObject> Line = MakeShared<FJsonObject>();
+		Line->SetStringField(TEXT("tsUtc"), FDateTime::UtcNow().ToIso8601());
+		Line->SetStringField(TEXT("event"), TEXT("speech"));
+		Line->SetNumberField(TEXT("speechId"), Entry.SpeechId);
+		Line->SetNumberField(TEXT("requestId"), Entry.RequestId);
+		Line->SetNumberField(TEXT("httpMs"), Entry.HttpMs);
+		Line->SetNumberField(TEXT("readyMs"), Entry.ReadyMs);
+		Line->SetNumberField(TEXT("firstSoundMs"), Entry.FirstSoundMs);
+		Line->SetNumberField(TEXT("replyToSoundMs"), Entry.ReplyToSoundMs);
+		Line->SetNumberField(TEXT("audioMs"), Entry.AudioMs);
+		Line->SetNumberField(TEXT("gapMs"), Entry.GapMs);
+		Line->SetStringField(TEXT("result"), Entry.Result);
+		Line->SetStringField(TEXT("text"), Entry.Text);
+		return AgentWingman::PlanSchema::JsonObjectToCondensedString(Line);
+	}
+
 	static void AppendLineToTodayFile(const FString& LineText)
 	{
 		const FString Path = GetMetricsDir() / FString::Printf(TEXT("metrics_%s.jsonl"), *FDateTime::UtcNow().ToString(TEXT("%Y%m%d")));
@@ -138,6 +193,30 @@ namespace AgentWingman::Metrics
 		if (IsEnabled())
 		{
 			AppendLineToTodayFile(MakeMoveLine(Entry));
+		}
+	}
+
+	void AppendStep(const FStepEntry& Entry)
+	{
+		if (IsEnabled())
+		{
+			AppendLineToTodayFile(MakeStepLine(Entry));
+		}
+	}
+
+	void AppendVoice(const FVoiceEntry& Entry)
+	{
+		if (IsEnabled())
+		{
+			AppendLineToTodayFile(MakeVoiceLine(Entry));
+		}
+	}
+
+	void AppendSpeech(const FSpeechEntry& Entry)
+	{
+		if (IsEnabled())
+		{
+			AppendLineToTodayFile(MakeSpeechLine(Entry));
 		}
 	}
 }

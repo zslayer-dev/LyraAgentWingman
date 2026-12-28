@@ -22,6 +22,7 @@ namespace AgentWingman::PlanSchema
 			{ TEXT("MoveToTarget"), TEXT("Move to the target given by targetId."), true, false, false },
 			{ TEXT("CastAbility"), TEXT("Use the ability given by abilityId. Add targetId when the ability needs a target."), false, true, false },
 			{ TEXT("HoldPosition"), TEXT("Stay at the current position. Optional targetId is the place to hold, optional durationSeconds limits the time."), false, false, true },
+			{ TEXT("FollowTarget"), TEXT("Keep following the player given by targetId until the next order. Not for coming back once: use MoveToTarget."), true, false, false },
 		};
 
 		const TCHAR* const GPlanKeys[] = { Keys::Reply, Keys::Steps };
@@ -40,13 +41,15 @@ namespace AgentWingman::PlanSchema
 		const TCHAR* const GStepsDescription =
 			TEXT("Steps in execution order (max 5). Leave empty only when the request cannot be done, and explain in reply.");
 		const TCHAR* const GActionDescription =
-			TEXT("Action name. MoveToTarget needs targetId. CastAbility needs abilityId. HoldPosition needs nothing.");
+			TEXT("Action name. MoveToTarget needs targetId. CastAbility needs abilityId. HoldPosition needs nothing. "
+				"FollowTarget needs targetId P1, must be the last step and takes no durationSeconds.");
 		const TCHAR* const GTargetIdDescription =
 			TEXT("Target id string from the given world list (max 64 characters).");
 		const TCHAR* const GAbilityIdDescription =
 			TEXT("Ability id string from the allowed ability list (max 64 characters).");
 		const TCHAR* const GDurationDescription =
-			TEXT("Duration in seconds for HoldPosition (greater than 0, at most 60). Omit when not needed.");
+			TEXT("Only for HoldPosition: seconds (greater than 0, at most 60). Leave it out when HoldPosition is the last step and the player gave no time: "
+				"the hold then lasts until the next order.");
 
 		FString PlanSchemaWithPrefix(const TCHAR* Text)
 		{

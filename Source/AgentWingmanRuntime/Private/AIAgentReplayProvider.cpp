@@ -30,14 +30,16 @@ bool FAIAgentReplayProvider::StartRequest(int32 RequestId, const FAIAgentProvide
 	OutImmediateFailure = FAIAgentProviderResult();
 	OutImmediateFailure.RequestId = RequestId;
 
-	const FString ScenarioId = MakeScenarioId(Request.CommandText);
+	const FString ScenarioId = MakeScenarioId(Request.CommandText, Request.bChat, Request.ChatHistory);
 
 	FString Path;
 	FString Source;
 	if (!FindRecordingFile(ScenarioId, Path, Source))
 	{
 		OutImmediateFailure.Failure = EAIAgentRequestFailure::NoRecording;
-		OutImmediateFailure.FailureDetail = ScenarioId;
+		const FString SetName = GetReplaySet();
+		OutImmediateFailure.FailureDetail = SetName.IsEmpty() ? ScenarioId
+			: FString::Printf(TEXT("%s Set=%s%s"), *ScenarioId, *SetName, IsValidReplaySet(SetName) ? TEXT("") : TEXT(" (invalid name)"));
 		return false;
 	}
 
@@ -59,7 +61,7 @@ bool FAIAgentReplayProvider::StartRequest(int32 RequestId, const FAIAgentProvide
 		return false;
 	}
 
-	const FString CurrentSchemaHash = GetSchemaHash();
+	const FString CurrentSchemaHash = GetSchemaHash(Request.bChat);
 	if (!Recording.SchemaHash.IsEmpty() && Recording.SchemaHash != CurrentSchemaHash)
 	{
 		// 스키마가 바뀐 뒤의 녹화다. 그대로 재생하되 알린다(재녹화 판단은 사람이).
@@ -68,7 +70,7 @@ bool FAIAgentReplayProvider::StartRequest(int32 RequestId, const FAIAgentProvide
 	}
 
 	// 시스템 지시가 바뀐 뒤의 녹화(M2.2). 스키마와 같은 방식으로 알리기만 한다.
-	const FString CurrentPromptHash = GetPromptHash();
+	const FString CurrentPromptHash = GetPromptHash(Request.bChat);
 	if (!Recording.PromptHash.IsEmpty() && Recording.PromptHash != CurrentPromptHash)
 	{
 		UE_LOG(LogAgentWingman, Warning, TEXT("Replay %s: PromptHash mismatch (recorded=%s current=%s)"),

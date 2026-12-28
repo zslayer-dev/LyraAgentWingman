@@ -1,0 +1,29 @@
+{
+	"format": 1,
+	"scenarioId": "cmd_2a4c6a1c4389",
+	"commandText": "적한테 수류탄 던지고 1번 거점으로 가서 지켜",
+	"normalizedCommand": "적한테 수류탄 던지고 1번 거점으로 가서 지켜",
+	"recordedAtUtc": "2026-12-27T05:50:25.659Z",
+	"profile": "Local",
+	"model": "qwen3.5:9b",
+	"reasoningEffort": "none",
+	"wireFormat": "ChatCompletions",
+	"schemaHash": "9068e27d7419",
+	"promptHash": "29410b7e91e6",
+	"contextHash": "5813ea0f6607",
+	"httpStatus": 200,
+	"elapsedSeconds": 19.198892593383789,
+	"expect":
+	{
+		"kind": "Plan",
+		"steps": 3,
+		"actions": [
+			"CastAbility",
+			"MoveToTarget",
+			"HoldPosition"
+		],
+		"reply": "E1에게 수류탄을 던졌습니다. 이제 CP_1으로 이동하여 대기합니다."
+	},
+	"requestBody": "{\"model\":\"qwen3.5:9b\",\"messages\":[{\"role\":\"system\",\"content\":\"You are an AI teammate (wingman) of the player in a team shooter game. The player gives orders in natural language, in any language. If the message is an order, call the submit_plan tool exactly once: a short reply to the player and the steps in execution order. If the message is not an order (small talk or a question), answer with a short text and do not call any tool. The world context is JSON listing entities with id, kind and distanceM (meters from you). For targetId, use only ids that appear in the world context, exactly as written (for example P1 is the player who gave the order). 'me', 'here' and 'my position' mean P1. W1 is yourself: never use it as a target. An order to come, go or follow needs at least one MoveToTarget step. Entity kinds are Player, Wingman, ControlPoint and Enemy. Enemies are numbered from the nearest, so E1 is the nearest enemy and 'the enemy' means E1. The only abilityId is Grenade. To throw a grenade, use CastAbility with abilityId Grenade and the targetId to throw it at; targetId is always needed. Keep the steps in the order the player gave them. HoldPosition is usually the last step and lasts until the next order. Set durationSeconds only when the player says how long, or when another step comes after the hold (then it is required). Never put two HoldPosition steps in a row. Write the reply and any text answer in the language of the command: answer a Korean command in Korean. Never invent ids. If the order needs a target that is not in the world context, answer with a short text instead of calling the tool.\"},{\"role\":\"user\",\"content\":\"WorldContext: {\\\"entities\\\":[{\\\"id\\\":\\\"P1\\\",\\\"kind\\\":\\\"Player\\\",\\\"distanceM\\\":18.1},{\\\"id\\\":\\\"W1\\\",\\\"kind\\\":\\\"Wingman\\\",\\\"distanceM\\\":0.0},{\\\"id\\\":\\\"CP_1\\\",\\\"kind\\\":\\\"ControlPoint\\\",\\\"distanceM\\\":54.7},{\\\"id\\\":\\\"CP_2\\\",\\\"kind\\\":\\\"ControlPoint\\\",\\\"distanceM\\\":43.3},{\\\"id\\\":\\\"CP_3\\\",\\\"kind\\\":\\\"ControlPoint\\\",\\\"distanceM\\\":20.2},{\\\"id\\\":\\\"E1\\\",\\\"kind\\\":\\\"Enemy\\\",\\\"distanceM\\\":35.3}]}\\n\\nCommand: 적한테 수류탄 던지고 1번 거점으로 가서 지켜\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"submit_plan\",\"description\":\"[AW] Submit the whole plan for the AI teammate in one call. Put the steps in execution order.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"reply\":{\"type\":\"string\",\"description\":\"[AW] Short reply shown to the player (max 200 characters).\"},\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"description\":\"[AW] Action name. MoveToTarget needs targetId. CastAbility needs abilityId. HoldPosition needs nothing.\",\"enum\":[\"MoveToTarget\",\"CastAbility\",\"HoldPosition\"]},\"targetId\":{\"type\":\"string\",\"description\":\"[AW] Target id string from the given world list (max 64 characters).\"},\"abilityId\":{\"type\":\"string\",\"description\":\"[AW] Ability id string from the allowed ability list (max 64 characters).\"},\"durationSeconds\":{\"type\":\"number\",\"description\":\"[AW] Duration in seconds for HoldPosition (greater than 0, at most 60). Omit when not needed.\"}},\"required\":[\"action\"]},\"description\":\"[AW] Steps in execution order (max 5). Leave empty only when the request cannot be done, and explain in reply.\"}},\"required\":[\"steps\"]}}}],\"stream\":false,\"reasoning_effort\":\"none\"}",
+	"responseBody": "{\"id\":\"chatcmpl-7VYNLQAVIQTE3KANOX5XOSUJZG\",\"object\":\"chat.completion\",\"created\":1798350625,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call_0mxqnw7m\",\"index\":0,\"type\":\"function\",\"function\":{\"name\":\"submit_plan\",\"arguments\":\"{\\\"reply\\\":\\\"E1에게 수류탄을 던졌습니다. 이제 CP_1으로 이동하여 대기합니다.\\\",\\\"steps\\\":[{\\\"abilityId\\\":\\\"Grenade\\\",\\\"action\\\":\\\"CastAbility\\\",\\\"targetId\\\":\\\"E1\\\"},{\\\"action\\\":\\\"MoveToTarget\\\",\\\"targetId\\\":\\\"CP_1\\\"},{\\\"action\\\":\\\"HoldPosition\\\"}]}\"}}]},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":1013,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens\":107,\"total_tokens\":1120}}\n"
+}

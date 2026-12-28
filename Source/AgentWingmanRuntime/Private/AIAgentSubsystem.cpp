@@ -19,7 +19,7 @@
 static TAutoConsoleVariable<FString> CVarAgentWingmanProvider(
 	TEXT("AgentWingman.Provider"),
 	TEXT(""),
-	TEXT("공급자 선택. 비우면 설정 ActiveProfile, Mock이면 녹화 재생, 그 밖에는 프로필 이름(Local, Gemini). 진행 중 요청이 없을 때 다음 명령부터 적용."));
+	TEXT("공급자 선택. 비우면 설정 ActiveProfile, Mock이면 녹화 재생, 그 밖에는 프로필 이름(Local, Gemini, Claude, OpenAI, vLLM). 진행 중 요청이 없을 때 다음 명령부터 적용."));
 
 static TAutoConsoleVariable<bool> CVarAgentWingmanRecord(
 	TEXT("AgentWingman.Record"),
@@ -183,33 +183,44 @@ UAIAgentSubsystem::FInFlightRequest UAIAgentSubsystem::MakeInFlight(const FAIAge
 	InFlight.CommandText = Request.CommandText;
 	InFlight.StartTimeSeconds = Request.ReceivedSeconds > 0.0 ? Request.ReceivedSeconds : FPlatformTime::Seconds();
 	InFlight.AckMs = Request.AckMs;
-	InFlight.ScenarioId = AgentWingman::Recording::MakeScenarioId(Request.CommandText);
+	InFlight.ScenarioId = AgentWingman::Recording::MakeScenarioId(Request.CommandText, Request.bChat, Request.ChatHistory);
 	return InFlight;
 }
 
 FAIAgentProviderResult UAIAgentSubsystem::CompleteRuleRequest(int32 RequestId, const FAIAgentProviderRequest& Request, const FAIAgentPlan& Plan)
 {
-	check(IsInGameThread());
-
-	FAIAgentProviderResult Result;
-	Result.RequestId = RequestId;
-
+	FAIAgentParseResult ParseResult;
 	FString Reason;
 	if (AgentWingman::PlanParser::ValidatePlan(Plan, Reason))
 	{
-		Result.ParseResult.Outcome = EAIAgentParseOutcome::Plan;
-		Result.ParseResult.Plan = Plan;
+		ParseResult.Outcome = EAIAgentParseOutcome::Plan;
+		ParseResult.Plan = Plan;
 	}
 	else
 	{
 		// 규칙 표가 잘못된 경우(코드 오류). LLM 계획과 같은 이유 코드로 남긴다.
+		ParseResult.FailReason = Reason;
+	}
+	return CompleteLocalRequest(RequestId, Request, ParseResult, AgentWingman::Metrics::RuleProviderName);
+}
+
+FAIAgentProviderResult UAIAgentSubsystem::CompleteLocalRequest(int32 RequestId, const FAIAgentProviderRequest& Request,
+	const FAIAgentParseResult& ParseResult, const FString& Label)
+{
+	check(IsInGameThread());
+
+	FAIAgentProviderResult Result;
+	Result.RequestId = RequestId;
+	Result.ParseResult = ParseResult;
+	if (ParseResult.IsFailed())
+	{
 		Result.Failure = EAIAgentRequestFailure::ParseFailed;
-		Result.FailureDetail = Reason;
-		Result.ParseResult.FailReason = Reason;
+		Result.FailureDetail = ParseResult.FailReason;
 	}
 
 	FInFlightRequest InFlight = MakeInFlight(Request);
-	InFlight.ProviderLabel = AgentWingman::Metrics::RuleProviderName;
+	InFlight.ProviderLabel = Label;
+	Result.Provider = Label;
 	LogResult(Result, InFlight.ProviderLabel);
 	WriteMetrics(Result, InFlight);
 	return Result;
@@ -232,6 +243,7 @@ bool UAIAgentSubsystem::StartRequest(int32 RequestId, const FAIAgentProviderRequ
 		Failure.Failure = EAIAgentRequestFailure::Other;
 		Failure.FailureDetail = TEXT("DuplicateRequestId");
 		Pending.ProviderLabel = GetWantedProviderName();
+		Failure.Provider = Pending.ProviderLabel;
 		LogResult(Failure, Pending.ProviderLabel);
 		return false;
 	}
@@ -240,6 +252,7 @@ bool UAIAgentSubsystem::StartRequest(int32 RequestId, const FAIAgentProviderRequ
 	Pending.ProviderLabel = ActiveProvider ? ProviderLabel : GetWantedProviderName();
 	if (!ActiveProvider)
 	{
+		Failure.Provider = Pending.ProviderLabel;
 		LogResult(Failure, Pending.ProviderLabel);
 		WriteMetrics(Failure, Pending);
 		return false;
@@ -264,11 +277,19 @@ bool UAIAgentSubsystem::StartRequest(int32 RequestId, const FAIAgentProviderRequ
 	{
 		FInFlightRequest Removed;
 		InFlightRequests.RemoveAndCopyValue(RequestId, Removed);
+		// 공급자가 결과를 새로 초기화하므로 호출 뒤에 채운다.
+		Failure.Provider = Removed.ProviderLabel;
 		LogResult(Failure, Removed.ProviderLabel);
 		WriteMetrics(Failure, Removed);
 	}
 
 	return bStarted;
+}
+
+FString UAIAgentSubsystem::GetInFlightProvider(int32 RequestId) const
+{
+	const FInFlightRequest* Request = InFlightRequests.Find(RequestId);
+	return Request ? Request->ProviderLabel : FString();
 }
 
 void UAIAgentSubsystem::CancelRequest(int32 RequestId)
@@ -302,7 +323,9 @@ void UAIAgentSubsystem::HandleProviderComplete(const FAIAgentProviderResult& Res
 	WriteMetrics(Result, Pending);
 
 	// 요청 상태를 든 쪽(GameState 컴포넌트)에 돌려준다. 약참조라 컴포넌트가 사라졌으면 부르지 않는다.
-	Pending.OnComplete.ExecuteIfBound(Result);
+	FAIAgentProviderResult Labelled = Result;
+	Labelled.Provider = Pending.ProviderLabel;
+	Pending.OnComplete.ExecuteIfBound(Labelled);
 }
 
 void UAIAgentSubsystem::WriteMetrics(const FAIAgentProviderResult& Result, const FInFlightRequest& Request)

@@ -33,6 +33,18 @@ public class AgentWingmanRuntime : ModuleRules
 				"AIModule",
 				"NavigationSystem",
 				"LyraGame",
+				// M3.3: 수류탄 어빌리티(UGA_AgentGrenade)
+				"GameplayAbilities",
+				"GameplayTags",
+				// M3.7: 동료 상태 표시(C++ 위젯)
+				"UMG",
+				"Slate",
+				"SlateCore",
+				// M3.13: 음성 입력(마이크 장치 인터페이스, 말하기 키)
+				"AudioCaptureCore",
+				// M3.14: 음성 대답(USoundWaveProcedural 자식이 쓰는 인터페이스)
+				"AudioExtensions",
+				"InputCore",
 			});
 	}
 }

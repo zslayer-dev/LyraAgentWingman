@@ -68,11 +68,24 @@ struct FAIAgentProviderProfile
 	float ActivityTimeoutSeconds = 0.f;
 };
 
+/** 잡담 한 번: 플레이어의 말과 동료의 대답. */
+struct FAIAgentChatTurn
+{
+	FString PlayerText;
+	FString Reply;
+};
+
 /** 공급자에 넘기는 요청 하나. */
 struct FAIAgentProviderRequest
 {
 	/** 플레이어 자연어 명령. */
 	FString CommandText;
+
+	/** 잡담(M3.14). 행동 도구 없이 잡담용 지시로 묻는다. 답은 말로만 쓰고 계획으로 실행하지 않는다. */
+	bool bChat = false;
+
+	/** 이 잡담 전에 나눈 말(오래된 것부터). 명령에는 넣지 않는다. */
+	TArray<FAIAgentChatTurn> ChatHistory;
 
 	/** 월드 컨텍스트 문자열(M2.2: 짧은 JSON, AgentWingman::WorldContext::BuildContextJson). 비어 있으면 고정 문자열. */
 	FString WorldContext;
@@ -140,6 +153,12 @@ struct FAIAgentProviderResult
 	/** 실제로 쓴 모델(시험용 덮어쓰기 반영)과 reasoning 설정. 녹화·측정 로그용. 재생은 녹화 값을 담는다. */
 	FString Model;
 	FString ReasoningEffort;
+
+	/** 누가 답했는지(M3.6 출처 표시). 로그의 Provider= 값과 같다: 프로필 이름, Mock, Rule, Debug. 서브시스템이 채운다. */
+	FString Provider;
+
+	/** 재생 결과일 때만: 녹화 당시의 프로필 이름. */
+	FString RecordedProfile;
 
 	/** HTTP 경과 시간(IHttpRequest::GetElapsedTime). */
 	float ElapsedSeconds = 0.f;

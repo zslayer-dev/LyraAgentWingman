@@ -37,10 +37,20 @@ public:
 	FAIAgentProviderResult CompleteRuleRequest(int32 RequestId, const FAIAgentProviderRequest& Request, const FAIAgentPlan& Plan);
 
 	/**
+	 * 공급자 없이 이미 얻은 파싱 결과로 요청을 끝낸다(규칙, 콘솔 Debug.Plan). 결과 로그·측정 줄을 남긴다.
+	 * @param Label 로그의 Provider= 값(AgentWingman::Metrics의 RuleProviderName·DebugProviderName).
+	 */
+	FAIAgentProviderResult CompleteLocalRequest(int32 RequestId, const FAIAgentProviderRequest& Request, const FAIAgentParseResult& ParseResult,
+		const FString& Label);
+
+	/**
 	 * 진행 중 요청을 잊는다. 늦게 온 응답은 "discarded: late response"로 버린다.
 	 * 공급자에 요청별 취소가 없어(IAIAgentProvider::CancelAll만) HTTP 연결은 끊지 않는다. 로그는 부른 쪽이 찍는다.
 	 */
 	void CancelRequest(int32 RequestId);
+
+	/** 진행 중 요청을 받은 공급자 이름(로그의 Provider= 값). 진행 중이 아니면 빈 문자열. */
+	FString GetInFlightProvider(int32 RequestId) const;
 
 	int32 GetInFlightRequestCount() const { return InFlightRequests.Num(); }
 

@@ -49,6 +49,9 @@ namespace AgentWingman::Prompt
 	/** M1용 시스템 지시(영문). 문구 다듬기는 M4. */
 	AGENTWINGMANRUNTIME_API const TCHAR* GetSystemPrompt();
 
+	/** 잡담용 시스템 지시(M3.14). 설정의 ChatExtraPrompt를 끝에 붙인다. */
+	AGENTWINGMANRUNTIME_API FString GetChatPrompt();
+
 	/** 컨텍스트가 비었을 때 쓰는 고정 문자열(M1, 테스트). M2.2부터 GameState 컴포넌트가 JSON을 채운다. */
 	inline const TCHAR* const PlaceholderWorldContext = TEXT("(none in M1)");
 }

@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
@@ -12,6 +13,18 @@
 #include "Misc/SecureHash.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+
+// 자동화가 쓴다. 사람이 PIE에서 다시 녹화한 Saved 파일이 고정 자료를 가리지 않게 한다(M3.6).
+static TAutoConsoleVariable<bool> CVarAgentWingmanReplayPluginOnly(
+	TEXT("AgentWingman.Replay.PluginOnly"),
+	false,
+	TEXT("1이면 재생할 때 Saved의 녹화를 건너뛰고 플러그인 고정 자료(Tests/Recordings)만 쓴다. 0이면 Saved가 먼저."));
+
+// 같은 문장을 여러 공급자로 녹화하면 파일 이름이 겹친다. 공급자마다 하위 폴더로 나누고 여기서 고른다(M3.9).
+static TAutoConsoleVariable<FString> CVarAgentWingmanReplaySet(
+	TEXT("AgentWingman.Replay.Set"),
+	TEXT(""),
+	TEXT("재생할 녹화 묶음(Recordings 아래 폴더 이름, 예: vLLM). 비우면 기본 폴더. 고른 묶음에 녹화가 없으면 기본 폴더로 넘어가지 않고 NoRecording으로 끝난다."));
 
 namespace AgentWingman::Recording
 {
@@ -44,20 +57,29 @@ namespace AgentWingman::Recording
 		return Hash.ToString().Left(12).ToLower();
 	}
 
-	FString MakeScenarioId(const FString& CommandText)
+	FString MakeScenarioId(const FString& CommandText, bool bChat, const TArray<FAIAgentChatTurn>& ChatHistory)
 	{
-		return TEXT("cmd_") + HashPrefix12(NormalizeCommand(CommandText));
+		FString Key = NormalizeCommand(CommandText);
+		if (bChat)
+		{
+			// 정규화한 글에는 줄바꿈이 없어 구분자로 쓴다.
+			for (const FAIAgentChatTurn& Turn : ChatHistory)
+			{
+				Key += TEXT("\n") + NormalizeCommand(Turn.PlayerText) + TEXT("\n") + NormalizeCommand(Turn.Reply);
+			}
+		}
+		return (bChat ? TEXT("chat_") : TEXT("cmd_")) + HashPrefix12(Key);
 	}
 
-	FString GetSchemaHash()
+	FString GetSchemaHash(bool bChat)
 	{
-		const TSharedPtr<FJsonObject> Tool = AgentWingman::PlanSchema::BuildSubmitPlanTool();
+		const TSharedPtr<FJsonObject> Tool = bChat ? nullptr : AgentWingman::PlanSchema::BuildSubmitPlanTool();
 		return Tool.IsValid() ? HashPrefix12(AgentWingman::PlanSchema::JsonObjectToCondensedString(Tool.ToSharedRef())) : FString(TEXT("none"));
 	}
 
-	FString GetPromptHash()
+	FString GetPromptHash(bool bChat)
 	{
-		return HashPrefix12(AgentWingman::Prompt::GetSystemPrompt());
+		return HashPrefix12(bChat ? AgentWingman::Prompt::GetChatPrompt() : FString(AgentWingman::Prompt::GetSystemPrompt()));
 	}
 
 	FString DescribeResultKind(const FAIAgentProviderResult& Result)
@@ -80,10 +102,10 @@ namespace AgentWingman::Recording
 	}
 
 	FRecording MakeRecording(const FString& CommandText, const FString& ProfileName, const FString& WireFormat, const FAIAgentProviderResult& Result,
-		const FString& ContextHash)
+		const FString& ContextHash, bool bChat, const TArray<FAIAgentChatTurn>& ChatHistory)
 	{
 		FRecording Recording;
-		Recording.ScenarioId = MakeScenarioId(CommandText);
+		Recording.ScenarioId = MakeScenarioId(CommandText, bChat, ChatHistory);
 		Recording.CommandText = CommandText;
 		Recording.NormalizedCommand = NormalizeCommand(CommandText);
 		Recording.RecordedAtUtc = FDateTime::UtcNow().ToIso8601();
@@ -91,8 +113,8 @@ namespace AgentWingman::Recording
 		Recording.Model = Result.Model;
 		Recording.ReasoningEffort = Result.ReasoningEffort;
 		Recording.WireFormat = WireFormat;
-		Recording.SchemaHash = GetSchemaHash();
-		Recording.PromptHash = GetPromptHash();
+		Recording.SchemaHash = GetSchemaHash(bChat);
+		Recording.PromptHash = GetPromptHash(bChat);
 		Recording.ContextHash = ContextHash;
 		Recording.RequestBody = Result.RequestBody;
 		Recording.HttpStatus = Result.HttpStatus;
@@ -243,6 +265,7 @@ namespace AgentWingman::Recording
 		OutResult.ResponseBody = Recording.ResponseBody;
 		OutResult.Model = Recording.Model;
 		OutResult.ReasoningEffort = Recording.ReasoningEffort;
+		OutResult.RecordedProfile = Recording.Profile;
 
 		// HTTP 공급자 HandleRequestComplete와 같은 분기(AIAgentHttpProvider.cpp).
 		if (!EHttpResponseCodes::IsOk(Recording.HttpStatus))
@@ -307,15 +330,41 @@ namespace AgentWingman::Recording
 		return FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Tests") / TEXT("Recordings"));
 	}
 
+	FString GetReplaySet()
+	{
+		return CVarAgentWingmanReplaySet.GetValueOnGameThread().TrimStartAndEnd();
+	}
+
+	bool IsValidReplaySet(const FString& SetName)
+	{
+		// 폴더 이름으로 쓰므로 경로 문자('/', '\\', '.', ':')가 들어올 수 없게 허용 문자를 정해 둔다.
+		for (const TCHAR Char : SetName)
+		{
+			const bool bAllowed = (Char >= TEXT('a') && Char <= TEXT('z')) || (Char >= TEXT('A') && Char <= TEXT('Z'))
+				|| (Char >= TEXT('0') && Char <= TEXT('9')) || Char == TEXT('-') || Char == TEXT('_');
+			if (!bAllowed)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	bool FindRecordingFile(const FString& ScenarioId, FString& OutPath, FString& OutSource)
 	{
-		const FString FileName = ScenarioId + TEXT(".json");
+		const FString SetName = GetReplaySet();
+		if (!IsValidReplaySet(SetName))
+		{
+			return false;
+		}
+		const FString FileName = SetName.IsEmpty() ? ScenarioId + TEXT(".json") : SetName / ScenarioId + TEXT(".json");
+		const FString SourceSuffix = SetName.IsEmpty() ? FString() : TEXT("/") + SetName;
 
 		const FString SavedPath = GetSavedRecordingDir() / FileName;
-		if (IFileManager::Get().FileExists(*SavedPath))
+		if (!CVarAgentWingmanReplayPluginOnly.GetValueOnGameThread() && IFileManager::Get().FileExists(*SavedPath))
 		{
 			OutPath = SavedPath;
-			OutSource = TEXT("Saved");
+			OutSource = TEXT("Saved") + SourceSuffix;
 			return true;
 		}
 
@@ -326,7 +375,7 @@ namespace AgentWingman::Recording
 			if (IFileManager::Get().FileExists(*PluginPath))
 			{
 				OutPath = PluginPath;
-				OutSource = TEXT("Plugin");
+				OutSource = TEXT("Plugin") + SourceSuffix;
 				return true;
 			}
 		}

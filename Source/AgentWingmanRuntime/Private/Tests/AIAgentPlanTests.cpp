@@ -231,6 +231,8 @@ bool FAgentWingmanPlanInvalidTest::RunTest(const FString& Parameters)
 		{ TEXT("Wrong case key"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"MoveToTarget","targetID":"Ally_1"}]})")), TEXT("UnknownKey:steps[0].targetID") },
 		{ TEXT("Wrong type"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"HoldPosition","durationSeconds":"20"}]})")), TEXT("WrongType:steps[0].durationSeconds") },
 		{ TEXT("Duration on MoveToTarget"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"MoveToTarget","targetId":"Ally_1","durationSeconds":5}]})")), TEXT("FieldNotAllowed:steps[0].durationSeconds") },
+		{ TEXT("Missing targetId for FollowTarget"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"FollowTarget"}]})")), TEXT("MissingField:steps[0].targetId") },
+		{ TEXT("Duration on FollowTarget"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"HoldPosition","durationSeconds":5},{"action":"FollowTarget","targetId":"P1","durationSeconds":5}]})")), TEXT("FieldNotAllowed:steps[1].durationSeconds") },
 		{ TEXT("Duration out of range"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[{"action":"HoldPosition","durationSeconds":600}]})")), TEXT("DurationOutOfRange:steps[0].durationSeconds") },
 		{ TEXT("Empty plan without reply"), PlanTests::MakeToolCallResponse(Tool, TEXT(R"({"steps":[]})")), TEXT("EmptyPlan") },
 		{ TEXT("Unknown tool"), PlanTests::MakeToolCallResponse(TEXT("fire_weapon"), TEXT(R"({})")), TEXT("UnknownTool:fire_weapon") },
