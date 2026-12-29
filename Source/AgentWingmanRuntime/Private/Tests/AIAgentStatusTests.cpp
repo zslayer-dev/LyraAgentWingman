@@ -67,6 +67,8 @@ bool FAIAgentStatusReasonsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("tag detail"), DescribeReason(TEXT("ActivateFailed:Ability.ActivateFail.TagsBlocked")), FString(TEXT("던질 수 없는 상태")));
 	TestEqual(TEXT("follow not last"), DescribeReason(TEXT("FollowNotLast:steps[0]")), FString(TEXT("따라가기는 마지막에만 됨")));
 	TestEqual(TEXT("follow needs player"), DescribeReason(TEXT("FollowNeedsPlayer:CP_1")), FString(TEXT("플레이어만 따라갈 수 있음")));
+	TestEqual(TEXT("cloud blocked"), DescribeReason(TEXT("CloudBlocked")), FString(TEXT("외부 전송 꺼짐")));
+	TestEqual(TEXT("no recording"), DescribeReason(TEXT("NoRecording")), FString(TEXT("저장된 답 없음")));
 	TestEqual(TEXT("unknown code stays"), DescribeReason(TEXT("SomethingNew:x")), FString(TEXT("SomethingNew:x")));
 	return true;
 }

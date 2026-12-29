@@ -32,6 +32,7 @@
 	"Plugins": [
 		{ "Name": "GameplayAbilities", "Enabled": true },
 		{ "Name": "ModularGameplay", "Enabled": true },
+		{ "Name": "GameFeatures", "Enabled": true },
 		{ "Name": "GameplayMessageRouter", "Enabled": true },
 		{ "Name": "EnhancedInput", "Enabled": true },
 		{ "Name": "CommonUI", "Enabled": true },

@@ -156,6 +156,8 @@ FString AgentWingman::Status::DescribeReason(const FString& Reason)
 		{ TEXT("HttpStatus"), TEXT("AI 서버 오류") },
 		{ TEXT("ParseFailed"), TEXT("AI 답을 이해 못 함") },
 		{ TEXT("MissingApiKey"), TEXT("API 키 없음") },
+		{ TEXT("CloudBlocked"), TEXT("외부 전송 꺼짐") },
+		{ TEXT("NoRecording"), TEXT("저장된 답 없음") },
 	};
 
 	if (const FString* Text = Texts.Find(Reason))

@@ -3048,7 +3048,7 @@ bool FAIAgentPIEStatusThinkingTest::RunTest(const FString& Parameters)
 		}),
 		// 녹화가 없는 명령: 바로 실패
 		Exec(TEXT("AgentWingman.Command no such recording for this")),
-		WaitStatus(TEXT("no such recording for th\\.\\.\\."), TEXT("실패: NoRecording"), 2.0),
+		WaitStatus(TEXT("no such recording for th\\.\\.\\."), TEXT("실패: 저장된 답 없음"), 2.0),
 	});
 	return true;
 }
@@ -3327,7 +3327,7 @@ bool FAIAgentPIEStatusSourceTest::RunTest(const FString& Parameters)
 		ExpectSource(TEXT("^\\[규칙\\]$")),
 		// 실패·거절
 		Exec(TEXT("AgentWingman.Command no such recording for this")),
-		WaitStatus(TEXT("no such recording for th\\.\\.\\."), TEXT("실패: NoRecording"), 1.0),
+		WaitStatus(TEXT("no such recording for th\\.\\.\\."), TEXT("실패: 저장된 답 없음"), 1.0),
 		ExpectSource(TEXT("^\\[저장된 답\\]$")),
 		ExecPlan(TEXT("{\"action\":\"MoveToTarget\",\"targetId\":\"E9\"}")),
 		WaitStatus(TEXT("시험 계획"), TEXT("실패: 모르는 대상"), 1.0),
@@ -3337,6 +3337,7 @@ bool FAIAgentPIEStatusSourceTest::RunTest(const FString& Parameters)
 		SetCVar(TEXT("AgentWingman.Provider"), TEXT("Gemini")),
 		Exec(TEXT("AgentWingman.Command 엄폐해")),
 		WaitLog(TEXT("Request \\d+ failed: Provider=Gemini Reason=CloudBlocked"), 1.0),
+		WaitStatus(TEXT("엄폐해"), TEXT("실패: 외부 전송 꺼짐"), 1.0),
 		Wait(0.5),
 		ExpectSource(TEXT("^\\[LLM · Gemini\\]$")),
 		// 실패 표시가 끝나면 하던 명령의 출처로 돌아간다.
