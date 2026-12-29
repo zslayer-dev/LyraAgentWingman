@@ -18,7 +18,7 @@
 | 구성 요소 | 수명·소유 | 역할 |
 |---|---|---|
 | `UAIAgentSubsystem` | `UGameInstanceSubsystem` | `IAIAgentProvider` 생성·전환(`Local`/`Gemini`/`Claude`/`OpenAI`/`vLLM`/`Mock` + `Record`), HTTP 수명·취소, JSONL 측정 로그 |
-| `UAIAgentGameStateComponent` | 전용 경험 `ActionSet` 부착 | 내비메시 재빌드·동료 스폰·팀 배정, 요청 수명, 월드 컨텍스트(`P1`/`W1`/`CP_1~3`/`E1~3`), 대상 검증, 추월 방지 |
+| `UAIAgentGameStateComponent` | 전용 경험 `ActionSet` 부착 | 내비메시 재빌드·동료 스폰·팀 배정, 요청 수명, 월드 컨텍스트(`P1`/`W1`/`CP_1~3`/`E1~3`), 대상 검증, 늦게 온 답 버리기 |
 | `UAIAgentCommandComponent` | `LyraPlayerController` 부착 | `AgentWingman.Command` 수신, `HasAuthority()` 확인 후 GameState 컴포넌트로 전달(M6에서 `Server` RPC 예정) |
 | `UAIAgentActionComponent` | 동료 `AAIController` 부착 | 계획을 큐로 받아 `MoveToTarget`·`CastAbility`·`HoldPosition`·`FollowTarget`을 차례로 실행, BT 전환, 사망·빙의·목표 생존 감시 |
 | `UAIAgentStatusComponent` | 플레이어 쪽 화면 | 동료 머리 위에 하는 일과 명령의 출처(`[LLM · Gemini 1.4초]`, `[규칙]`, `[저장된 답 · vLLM]`, `[게임 AI]`) 표시 |
@@ -40,11 +40,11 @@ Lyra 원본 맵을 다시 저장하면 "바닐라 Lyra 무수정" 원칙이 깨�
 
 ---
 
-## 3. 단일 도구 스키마(`submit_plan`)와 엄격 파서 · 대상 검증
+## 3. 단일 도구 스키마(`submit_plan`)와 응답 검사 · 대상 검증
 
 - **단일 도구 설계**: 여러 `tool_calls`의 반환 순서를 실행 순서로 보장하는 문서 근거가 없고, 로컬 모델은 `parallel_tool_calls`를 무시하는 경우가 있습니다. 그래서 계획 전체를 단계 배열로 받는 도구 하나(`submit_plan(reply, steps[])`)로 고정했습니다.
 - **스키마 후처리**: `FJsonSchemaGenerator::UStructToJsonSchemaObject`는 기본값 메타데이터가 없는 필드를 전부 `required`에 넣고(`JsonSchemaGenerator.cpp:288~299`), 에디터 `UPROPERTY` 주석을 `description`으로 넣습니다(패키징 빌드에서는 빠짐). [`AIAgentPlanSchema.cpp`](../Source/AgentWingmanRuntime/Private/AIAgentPlanSchema.cpp)는 생성된 JSON에서 금지 키워드(`$schema`, `$ref`, `$defs`, `anyOf`, `oneOf`, `allOf`, `title`, `default`)를 지우고 `required`, `description`, `action enum`을 코드 표로 덮어씁니다. 구조체 필드와 코드 키 표가 어긋나면 자동화 테스트(`AgentWingman.Plan.Schema`)가 바로 잡습니다.
-- **엄격 파서**: `FJsonObjectConverter::JsonObjectToUStruct(..., bStrictMode=false)` 전에 [`AIAgentPlanParser.cpp`](../Source/AgentWingmanRuntime/Private/AIAgentPlanParser.cpp)가 아래를 먼저 검사합니다.
+- **응답 검사**: `FJsonObjectConverter::JsonObjectToUStruct(..., bStrictMode=false)` 전에 [`AIAgentPlanParser.cpp`](../Source/AgentWingmanRuntime/Private/AIAgentPlanParser.cpp)가 아래를 먼저 검사합니다.
   - 응답 단계: JSON 여부, `choices`/`message` 존재, 다중 `tool_calls` 거부, `submit_plan` 외 도구 거부. 도구를 부르지 않고 텍스트만 온 응답은 실패가 아니라 `TextOnly` 정식 분기로 처리합니다.
   - 인자 단계: 대소문자 구분 허용 키 검사, JSON 타입 검사, 필수 키(`steps`, `steps[].action`) 검사.
   - 구조 검증: 단계 수(최대 5), `reply`·ID 길이 제한, 행동별 필수·금지 필드(`MoveToTarget`은 `targetId` 필수·`durationSeconds` 금지 등), `durationSeconds` 범위(0초 초과 ~ 60초).
@@ -88,7 +88,7 @@ Lyra의 `GA_Grenade`는 플레이어 카메라와 컨트롤 회전으로 방향�
 - **부분 경로 차단**: `MoveRequest.SetAllowPartialPath(false)`를 두어 도달 불가 목표가 `Success`로 보고되지 않게 막습니다. 플레이어에게 갈 때만 예외로, 길이 이어지지 않아도 5m 안까지 갈 수 있으면 거기까지 갑니다.
 - **이전 이동 Aborted 분리**: 이동을 교체하거나 정지하면 그 호출 안에서 이전 `MoveId`로 `Aborted` 콜백이 동기로 옵니다(`PathFollowingComponent.cpp:385~397`). 기다리던 ID를 먼저 무효화한 뒤 `StopMovement`를 호출해 교체(`Replaced`)와 실제 실패를 분리합니다.
 - **사망·목표 소멸 감지**: Lyra 캐릭터는 사망 연출 동안 폰이 남아 있어 `OnPossessedPawnChanged`만으로는 늦습니다. `ULyraHealthComponent::OnDeathStarted`를 구독해 즉시 `WingmanDied`로 끝내고, 죽은 폰에는 `RestartLogic`을 부르지 않습니다(리스폰 시 봇 BP가 다시 시작). 이동 중 목표 액터 소멸·사망도 0.25초 타이머로 감시합니다.
-- **추월 방지(`Superseded`)**: 느린 LLM 요청(예: Request 3)보다 뒤에 들어온 규칙 명령(예: Request 4)이 먼저 이동을 시작했을 때, 나중에 도착한 Request 3의 계획이 현재 행동을 덮어쓰지 않도록 요청 번호를 비교해 폐기합니다. "멈춰"는 응답을 기다리던 명령도 함께 버립니다.
+- **늦게 온 답 버리기(`Superseded`)**: 느린 LLM 요청(예: Request 3)보다 뒤에 들어온 규칙 명령(예: Request 4)이 먼저 이동을 시작했을 때, 나중에 도착한 Request 3의 계획이 현재 행동을 덮어쓰지 않도록 요청 번호를 비교해 폐기합니다. "멈춰"는 응답을 기다리던 명령도 함께 버립니다.
 
 ---
 
@@ -102,11 +102,11 @@ Intel Arc A770 환경에서 Ollama 로컬 모델(OpenAI 호환 `/v1/chat/complet
   - `qwen3.5:9b` (`reasoning_effort=none`): 3.54초 (의미 12/16, 기본 모델로 채택)
   - `qwen3:4b`: `/v1`에서 thinking을 끌 수 없어 20~47초
   - 10토큰짜리 짧은 응답도 약 2.2초가 걸려 모델 교체만으로는 2초 이하가 어렵다고 판단했습니다.
-- **PIE 실행 중 GPU 경합**: 같은 `qwen3.5:9b` 요청이 PIE 기본 렌더링 부하에서는 120초 타임아웃(59토큰에서 중단)까지 느려졌습니다. 콘솔로 `r.ScreenPercentage 25`, `t.MaxFPS 30`을 적용하면 19.11초(3.80토큰/초)로 내려왔습니다(PIE 밖 2.58초, 40토큰/초).
+- **PIE 실행 중 GPU 경합**: 같은 `qwen3.5:9b` 요청이 PIE 기본 렌더링 부하에서는 120초 타임아웃(59토큰에서 중단)까지 느려졌습니다. 콘솔로 `r.ScreenPercentage 25`, `t.MaxFPS 30`을 적용하면 19.11초(3.80토큰/초)로 내려왔습니다(PIE 밖 2.58초, 40토큰/초). 이동 명령만 되던 때 제한 시간 안에 답이 온 8회는 6~24초였습니다(화면 설정은 통일하지 않음).
 - **문장에 따른 차이(PIE 밖, `qwen3.5:9b`)**: 거리 값 5벌을 돌려 가며 가장 가까운 거점을 고르는지 봤습니다. "거리가 가장 짧은 거점으로 가"는 15/15, "제일 가까운 거점으로 이동해"는 11/15, "가장 가까운 거점으로 가줘"는 8/10, "go to the nearest control point"는 3/5였습니다. 틀릴 때는 다른 거점을 고르거나 단계를 객체가 아닌 문자열로 보냈습니다. 문자열로 온 답은 구조 검증에서 걸러지지만, 다른 거점을 고른 답은 지금 구조로는 막지 못합니다.
 - **체감 지연 완화**:
   1. 명령 접수 직후 컨텍스트 생성 전에 `"라져!"` 화면 반응을 먼저 띄웁니다(`ackMs` < 1ms).
-  2. `"따라와"`·`"come here"`류 빈출 명령은 규칙 빠른 경로([`AIAgentRules.cpp`](../Source/AgentWingmanRuntime/Private/AIAgentRules.cpp), `Provider=Rule`)로 LLM 호출 없이 `FAIAgentPlan`을 만들어 같은 프레임에 이동을 시작합니다(`moveStartMs` ~1.2ms). 검증과 실행 경로는 LLM 계획과 동일합니다.
+  2. `"따라와"`·`"come here"`처럼 자주 쓰는 명령은 정해 둔 규칙([`AIAgentRules.cpp`](../Source/AgentWingmanRuntime/Private/AIAgentRules.cpp), `Provider=Rule`)으로 LLM 호출 없이 `FAIAgentPlan`을 만들어 같은 프레임에 이동을 시작합니다(`moveStartMs` ~1.2ms). 검증과 실행 경로는 LLM 계획과 동일합니다.
 - **클라우드 모델 첫 비교(PIE 실행 중, 명령 5개 × 2회, 2026-12-27, 옛 지시문)**: OpenAI 호환 `/chat/completions`로 같은 요청을 보냈습니다. 시간은 HTTP 왕복입니다.
   - `gemini-3.5-flash-lite`: 중앙값 0.63초(0.55~1.11초), 단계 8/10, 기본 공급자로 채택
   - `claude-haiku-5-5`: 1.12초(1.01~1.76초), 10/10
@@ -143,11 +143,14 @@ Intel Arc A770 환경에서 Ollama 로컬 모델(OpenAI 호환 `/v1/chat/complet
 | 8 | 0.83건/초 | 9.3 / 13.1초 | 0.46건/초 | 17.1 / 18.5초 |
 | 16 | 0.84건/초 | 16.6 / 23.5초 | 0.45건/초 | 35.3 / 37.3초 |
 
+![동시에 보낸 요청 수에 따른 처리량](media/vllm_throughput.png)
+
 - vLLM은 여러 요청을 묶어 처리해 동시 8개까지 처리량이 늘고, 그 뒤로는 기다리는 시간만 늘었습니다. Ollama는 기본 설정 그대로이고, 처리량이 변하지 않아 차례로 처리한 것으로 보입니다.
 - 두 값은 GPU(T4와 A770)와 정밀도(float16과 Q4_K_M)가 달라 서버 프로그램만의 차이로 볼 수 없습니다. vLLM은 메모리를 아끼려고 `--enforce-eager`로 띄웠고 프리픽스 캐시는 켰습니다.
 - 측정 노트북은 [`vllm_colab.ipynb`](../Tools/Measure/vllm_colab.ipynb)입니다. 받은 응답 가운데 정답인 11문장을 녹화로 바꿔 게임에서 재생합니다. 정답을 골라 만든 녹화이므로 정확도와는 별개입니다. "여기서 10초만 기다렸다가 3번 거점으로 가"는 두 번 모두 틀려 녹화가 없습니다.
 - **실시간 연결**: API 키를 건 원격 vLLM 서버에 게임을 연결해, "1번 거점에서 10초 지키고 나한테 돌아와"가 끝까지 실행되는 것을 PIE로 확인했습니다. 직접 해 본 3회 중 1회는 모델이 대상 없는 수류탄을 넣어 `AbilityNeedsTarget`으로, 1회는 `TargetInvalid`로 실행 전에 거절됐습니다.
-- **녹화 중 관찰한 한계**: 대표 GIF에서 응답을 기다리는 20.95초 동안 동료가 Lyra 기본 BT로 계속 이동해, 응답 도착 시점에는 `CP_2` 쪽으로 꽤 이동한 상태였습니다(컨텍스트는 명령 시점 값). M3에서 대기 중에는 제자리에서 방어만 하게 바꿨습니다(4절).
+- **비교 영상의 조건**: 세 모델을 따로 찍어 나란히 놓았습니다. Gemini는 2.3초, 3.4초, 5.1초가 나온 세 장면 중 가장 빠른 것을 썼습니다. 셋 다 표의 중앙값보다 느린데, 같은 날 요청이 몰렸다는 서버 오류(503)도 받아 서버가 붐빈 탓으로 보입니다. vLLM은 첫 번째 답이 "지키기"를 빠뜨려 두 번째 장면(5.2초)을 썼습니다. Ollama는 평소보다 두 배쯤 느렸고 원인은 확인하지 못했습니다.
+- **응답을 기다리는 동안의 움직임**: M2 때 찍은 영상에서 응답을 기다리는 20.95초 동안 동료가 Lyra 기본 BT로 계속 이동해, 응답 도착 시점에는 `CP_2` 쪽으로 꽤 이동한 상태였습니다(컨텍스트는 명령 시점 값). M3에서 대기 중에는 제자리에서 방어만 하게 바꿨습니다(4절).
 
 ---
 
@@ -194,6 +197,8 @@ Intel Arc A770 환경에서 Ollama 로컬 모델(OpenAI 호환 `/v1/chat/complet
 | 그대로 | 14 → 14 | 33 → 31 | 0 → 0 |
 | 앞뒤 여백 없음 | 11 → 14 | 30 → 32 | 2 → 0 |
 | 총소리를 섞음(말보다 10dB 작게) | 11 → 13 | 24 → 23 | 0 → 0 |
+
+게임 밖에서 처음 인식기를 고를 때(힌트 순서를 고치기 전, 문장마다 3번)는 총소리를 말보다 10dB 작게 섞으면 10종 중 5종, 같은 크기로 섞으면 3종만 3번 모두 맞았습니다.
 
 거점 번호를 잘못 듣는 문제는 남아 있습니다. 다시 인식하기는 이 녹음들에서 12번 돌았지만 결과를 바꾼 적은 없습니다.
 
@@ -258,7 +263,7 @@ Intel Arc A770 환경에서 Ollama 로컬 모델(OpenAI 호환 `/v1/chat/complet
 | `AgentWingman.Replay.Set` | `""` | 재생할 녹화 묶음(예: `vLLM`). 비우면 기본 폴더 |
 | `AgentWingman.Replay.PluginOnly` | `0` | `1`이면 저장 폴더를 건너뛰고 플러그인 녹화만 재생 |
 | `AgentWingman.FightWhileMoving` | `1` | `1`이면 이동하면서도 보이는 적을 쏨. `0`이면 이동을 마칠 때까지 쏘지 않음(다음에 시작하는 이동부터) |
-| `AgentWingman.Rules` | `1` | `1`이면 `"따라와"`·`"따라다녀"`·`"N번 거점으로 가"`(1~3)·`"여기 지켜"`·`"멈춰"`와 같은 뜻의 영어 명령을 규칙 빠른 경로로 처리(문장 전체가 맞을 때만) |
+| `AgentWingman.Rules` | `1` | `1`이면 `"따라와"`·`"따라다녀"`·`"N번 거점으로 가"`(1~3)·`"여기 지켜"`·`"멈춰"`와 같은 뜻의 영어 명령을 LLM 없이 바로 처리(문장 전체가 맞을 때만) |
 | `AgentWingman.AllowCloud` | `0` | `1`이면 원격 호스트(`localhost` 외) HTTP 요청 허용 |
 | `AgentWingman.NavRebuild` | `1` | `1`이면 경험 로드 뒤 빈 `ARecastNavMesh` 런타임 재빌드 |
 | `AgentWingman.Metrics` | `1` | `1`이면 요청·단계 결과를 JSONL로 기록 |
@@ -291,7 +296,7 @@ Intel Arc A770 환경에서 Ollama 로컬 모델(OpenAI 호환 `/v1/chat/complet
 | `Context.*` | 11 | 컨텍스트 JSON, 대상 검증, 행동별 규칙, 가까운 순 번호, 말하지 않은 시간 빼기, 해시 |
 | `Queue.*` | 10 | 순서, 실패 시 중단, 시간 초과, 교체, 늦은 콜백, 지키기, 따라다니기 |
 | `Grenade.*` | 3 | 궤적 후보 계산, 사거리·신관 제한, 발사 속도 검사 |
-| `Rules.*` / `Metrics.*` / `Status.*` / `Spawn.*` | 11 | 규칙 일치와 불일치, 추월 판정, 측정 줄 형식, 상태·출처 글자, 설정 파일 로드 |
+| `Rules.*` / `Metrics.*` / `Status.*` / `Spawn.*` | 11 | 규칙 일치와 불일치, 늦게 온 답 판정, 측정 줄 형식, 상태·출처 글자, 설정 파일 로드 |
 | `Voice.*` | 3 | 소리 변환과 WAV, 말소리 검사와 주소 검사, 들은 글 다듬기와 거절 |
 | `Speech.*` | 2 | 대답을 읽을 말로 바꾸기와 토막 나누기, 소리 다듬기 |
 | `PIE.*` | 101 | 이동·지키기·투척·따라다니기의 성공과 실패, 이동 중 반격, 사망·리스폰, 새 명령으로 교체, 복합 명령 재생, 상태·탄약 표시, 동료 색, 음성 명령과 실패·중단, 음성 대답과 끊기·실패, 자막, 잡담과 제한·기억, 바닐라 경험에 영향 없음 |
